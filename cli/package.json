@@ -1,0 +1,18 @@
+{
+  "name": "zeu-cli",
+  "version": "1.0.0",
+  "description": "CLI agent tool for Uncensored-ai — chat and code generation with conversation memory",
+  "bin": {
+    "zeu-cli": "agent.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "openai": "^6.45.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": ["cli", "ai", "groq", "agent", "chat", "code"],
+  "author": "Uncensored-ai",
+  "license": "MIT"
+}

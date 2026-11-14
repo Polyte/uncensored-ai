@@ -1,0 +1,26 @@
+[
+  {
+    "role": "user",
+    "content": "My name is Alex and I love pizza"
+  },
+  {
+    "role": "assistant",
+    "content": "Nice to meet you, Alex! Pizza is a classic favorite—what’s your go‑to topping?"
+  },
+  {
+    "role": "user",
+    "content": "What's my name and what food do I love?"
+  },
+  {
+    "role": "assistant",
+    "content": "Your name is Alex, and you love pizza."
+  },
+  {
+    "role": "user",
+    "content": "Write a bash script to list all files modified in the last 24 hours"
+  },
+  {
+    "role": "assistant",
+    "content": "// list_recent.sh\n```\n#!/usr/bin/env bash\n# List all files in the current directory (recursively) modified in the last 24 hours.\n\nfind . -type f -mtime -1 -print\n```"
+  }
+]
