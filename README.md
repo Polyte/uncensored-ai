@@ -4,7 +4,7 @@ A completely free and fully uncensored AI chat interface powered by the **GPT-OS
 
 
 
-https://github.com/user-attachments/assets/1e7be761-36c8-428c-b0ce-a1e1c52cb57b
+ 
 
 
 
