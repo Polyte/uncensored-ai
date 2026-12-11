@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-cli:
+    name: Web app and CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: node --check cli/agent.mjs
+      - run: node --check cli/web.mjs
+
+  ide:
+    name: Zeu IDE
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ide/package-lock.json
+      - run: npm ci --prefix ide
+      - run: ./node_modules/.bin/tsc -b zeu-ai/tsconfig.json
+        working-directory: ide
+      - run: ./node_modules/.bin/theia build --mode development
+        working-directory: ide/app

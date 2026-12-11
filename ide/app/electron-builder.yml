@@ -1,0 +1,37 @@
+appId: ai.zeu.ide
+productName: Zeu IDE
+copyright: Copyright © 2026 Zeu
+electronDist: ../node_modules/electron/dist
+electronVersion: 44.9.1
+asar: true
+asarUnpack:
+  - "**/lib/backend/native/**"
+  - "**/lib/backend/shell-integrations/**"
+  - "**/lib/prebuilds/**"
+nodeGypRebuild: false
+npmRebuild: false
+
+directories:
+  buildResources: resources
+  output: dist
+
+files:
+  - lib
+  - resources
+  - package.json
+
+linux:
+  icon: resources/icon.png
+  category: Development
+  executableArgs:
+    - --ozone-platform=x11
+  mimeTypes:
+    - inode/directory
+  vendor: Zeu
+  maintainer: Polyte <noreply@github.com>
+  target:
+    - deb
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+deb:
+  artifactName: zeu-ide-${version}-${arch}.${ext}

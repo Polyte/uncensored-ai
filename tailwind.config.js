@@ -11,7 +11,45 @@ module.exports = {
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      fontFamily: {
+        serif: [
+          "Copernicus",
+          "Tiempos Text",
+          "Charter",
+          "Georgia",
+          "Cambria",
+          "Times New Roman",
+          "serif",
+        ],
+        sans: [
+          "Styrene A",
+          "Styrene B",
+          "Inter",
+          "system-ui",
+          "-apple-system",
+          "Segoe UI",
+          "Roboto",
+          "sans-serif",
+        ],
+      },
+      colors: {
+        crail: {
+          400: "#E08A6C",
+          500: "#D97757",
+          600: "#C5643F",
+        },
+        canvas: {
+          900: "#101010",
+          950: "#0c0c0c",
+        },
+        surface: {
+          800: "#1a1a1a",
+          900: "#161616",
+          950: "#111111",
+        },
+      },
+    },
   },
   plugins: [
     addVariablesForColors,

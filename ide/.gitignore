@@ -1,0 +1,12 @@
+node_modules/
+lib/
+src-gen/
+dist/
+*.tsbuildinfo
+.yarn/
+yarn-error.log
+plugins/
+resources/icons/icon.png
+.env
+.env.*
+!.env.example

@@ -1,0 +1,33 @@
+services:
+  zeu-ide:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zeu-ide:local
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${ZEU_IDE_PORT:-4321}:4321"
+    environment:
+      ZEU_AI_BASE_URL: ${ZEU_AI_BASE_URL:-}
+      ZEU_AI_MODEL: ${ZEU_AI_MODEL:-}
+      ZEU_AI_NAME: ${ZEU_AI_NAME:-}
+      ZEU_AI_API_KEY: ${ZEU_AI_API_KEY:-}
+      ZEU_AI_API_KEY_2: ${ZEU_AI_API_KEY_2:-}
+      ZEU_AI_API_KEY_3: ${ZEU_AI_API_KEY_3:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_API_KEY_2: ${GROQ_API_KEY_2:-}
+      GROQ_API_KEY_3: ${GROQ_API_KEY_3:-}
+      MULTION_API_KEY: ${MULTION_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+    volumes:
+      - ${ZEU_WORKSPACE:-./workspace}:/workspace
+      - zeu-settings:/home/node/.zeu-ide
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  zeu-settings:

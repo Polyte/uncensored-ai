@@ -1,567 +1,344 @@
-"use client";
-import { useState, useRef, useEffect } from "react";
-import { IoIosSend } from "react-icons/io";
-import { IoSettingsSharp } from "react-icons/io5";
-import { IoClose } from "react-icons/io5";
-import { GridScan } from "./GridScan";
-import { HeroHighlight, Highlight } from "./hero-highlight";
-import { FaLinkedin, FaTwitter, FaGithub } from "react-icons/fa";
-import { motion, AnimatePresence } from "framer-motion";
-import { v4 as uuidv4 } from "uuid";
-import { HoverBorderGradient } from "./hover-border-gradient";
-import { MarkdownRenderer } from "./MarkdownRenderer";
-import { Turnstile } from '@marsidev/react-turnstile';
+import Link from "next/link";
+import {
+  ArrowRight,
+  Globe,
+  Bot,
+  MessageCircle,
+  Feather,
+  ShieldCheck,
+  Sparkles,
+  Plus,
+} from "lucide-react";
+import { FaGithub, FaLinkedin, FaTwitter } from "react-icons/fa";
 
-// ─── Font size map ───
-const FONT_SIZES = { small: "13px", medium: "15px", large: "17px" };
+const NAV_LINKS = [
+  { href: "/chat", label: "Chat" },
+  { href: "#modes", label: "Modes" },
+  { href: "#faq", label: "FAQ" },
+];
 
-export default function Home() {
-  const SESSION_VERIFIED_KEY = "gptoss_turnstile_verified";
-  const [userInput, setUserInput] = useState("");
-  const [messages, setMessages] = useState([]);
-  const [hasInteracted, setHasInteracted] = useState(false);
-  const [allUserInputs, setAllUserInputs] = useState("");
-  const [userId, setUserId] = useState(null);
-  const [isResponding, setIsResponding] = useState(false);
-  const [scanPhase, setScanPhase] = useState("idle");
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const turnstileRef = useRef(null);
-  // Keep verification scoped to the current tab only.
-  const isSessionVerified = useRef(false);
+const MODES = [
+  {
+    id: "chat",
+    Icon: MessageCircle,
+    name: "Chat",
+    tagline: "Straight answers, zero filters",
+    description:
+      "Ask anything. Streaming responses from GPT-OSS 120B with optional live web search, and no content filters.",
+    points: ["Token-by-token streaming", "Optional live web search", "Markdown + code highlighting"],
+  },
+  {
+    id: "browse",
+    Icon: Globe,
+    name: "Browse",
+    tagline: "A cloud browser that does the clicking",
+    description:
+      "Point it at a site and give it an instruction. It navigates, clicks, reads, and reports back with a screenshot.",
+    points: ["Full page navigation", "Screenshot of the result", "Session memory between steps"],
+  },
+  {
+    id: "agent",
+    Icon: Bot,
+    name: "Agent",
+    tagline: "Real tasks, real files",
+    description:
+      "A coding agent with workspaces and tool access. Tell it what to build and it plans, edits, and runs it.",
+    points: ["Tool calls you can watch", "Multi-step planning", "Runs code in a workspace"],
+  },
+];
 
-  // ─── Settings state ───
-  const [showSettings, setShowSettings] = useState(false);
-  const [streaming, setStreaming] = useState(true);
-  const [animationsEnabled, setAnimationsEnabled] = useState(false);
-  const [fontSize, setFontSize] = useState("medium");
+const FAQS = [
+  {
+    q: "What is this?",
+    a: "A free, uncensored AI assistant. No login, no signup, no logs — open the chat and ask. It's powered by GPT-OSS 120B.",
+  },
+  {
+    q: "Is it really free?",
+    a: "Yes. Chat, web search, browsing, and agent mode are all free. If the server is busy, wait a moment and try again.",
+  },
+  {
+    q: "Are my conversations stored?",
+    a: "Conversation history stays in your own browser's local storage. Nothing you write is stored on the server, and there is no account to tie it to.",
+  },
+  {
+    q: "How does web search work?",
+    a: "Turn on the web toggle in chat and the model will decide when to search the live web, citing the sources it used in its reply.",
+  },
+  {
+    q: "What can the Agent do?",
+    a: "It can create files, edit code, run commands, and verify results inside configured workspaces, using actual tools you can watch step by step.",
+  },
+];
 
-  const chatEndRef = useRef(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      let storedUserId = localStorage.getItem("userId");
-      if (!storedUserId) {
-        storedUserId = uuidv4();
-        localStorage.setItem("userId", storedUserId);
-      }
-      setUserId(storedUserId);
-
-      const verified = sessionStorage.getItem(SESSION_VERIFIED_KEY) === "1";
-      isSessionVerified.current = verified;
-
-      // Load saved settings
-      const saved = localStorage.getItem("gptoss_settings");
-      if (saved) {
-        try {
-          const s = JSON.parse(saved);
-          if (s.streaming !== undefined) setStreaming(s.streaming);
-          if (s.animationsEnabled !== undefined) setAnimationsEnabled(s.animationsEnabled);
-          if (s.fontSize) setFontSize(s.fontSize);
-        } catch { }
-      }
-    }
-  }, []);
-
-  // Persist settings
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(
-        "gptoss_settings",
-        JSON.stringify({ streaming, animationsEnabled, fontSize })
-      );
-    }
-  }, [streaming, animationsEnabled, fontSize]);
-
-  const fetchResponse = async () => {
-    if (!userInput.trim()) return;
-
-    try {
-      const updatedMessages = [...messages, { type: "user", text: userInput }];
-      setMessages(updatedMessages);
-      setUserInput("");
-      setHasInteracted(true);
-
-      setAllUserInputs((prev) => (prev ? `${prev}\n${userInput}` : userInput));
-
-      setIsResponding(true);
-      setScanPhase("waiting");
-
-      // Trim conversation to fit within a token budget.
-      // Send recent messages that fit under MAX_API_CHARS total.
-      const MAX_API_CHARS = 4000;
-      const allMapped = updatedMessages.map(msg => ({
-        role: msg.type === "user" ? "user" : "assistant",
-        content: msg.rawText || msg.text || ""
-      }));
-      let apiMessages = [];
-      let charCount = 0;
-      for (let i = allMapped.length - 1; i >= 0; i--) {
-        const msgLen = allMapped[i].content.length;
-        if (charCount + msgLen > MAX_API_CHARS) break;
-        charCount += msgLen;
-        apiMessages.unshift(allMapped[i]);
-      }
-
-      // Only send turnstile token on first request; session cookie handles the rest
-      const body = { messages: apiMessages };
-      if (!isSessionVerified.current && turnstileToken) {
-        body.turnstileToken = turnstileToken;
-      }
-
-      const response = await fetch('/api', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          turnstileRef.current?.reset();
-          setTurnstileToken("");
-        }
-        throw new Error(await response.text());
-      }
-
-      // ── Real streaming: read tokens as they arrive ──
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-
-      // Add an empty AI message placeholder
-      setScanPhase("typing");
-      setMessages((prev) => [
-        ...prev,
-        { type: "ai", text: "", rawText: "", isTyping: true },
-      ]);
-
-      let fullText = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const token = decoder.decode(value, { stream: true });
-        fullText += token;
-
-        if (!streaming) continue; // accumulate but don't render yet
-
-        // Render immediately at raw network speed
-        setMessages((prev) => {
-          const updated = [...prev];
-          updated[updated.length - 1] = {
-            type: "ai", text: fullText, rawText: fullText, isTyping: true,
-          };
-          return updated;
-        });
-      }
-
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          type: "ai",
-          text: fullText,
-          rawText: fullText,
-          isTyping: false,
-        };
-        return updated;
-      });
-      setScanPhase("idle");
-      setIsResponding(false);
-      // Mark the tab as verified so the widget stays valid until the tab closes.
-      isSessionVerified.current = true;
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(SESSION_VERIFIED_KEY, "1");
-      }
-    } catch (error) {
-      console.error("Error fetching response:", error);
-      setIsResponding(false);
-      setScanPhase("idle");
-
-      let errorText = "Something went wrong. Please try again.";
-
-      if (error.message) {
-        const msg = error.message.toLowerCase();
-        if (msg.includes("too fast") || msg.includes("rate limit")) {
-          errorText = "Slow down! You're sending messages too fast. Wait a moment and try again.";
-        } else if (msg.includes("daily limit")) {
-          errorText = "You've hit your daily limit. Come back tomorrow for more!";
-        } else if (msg.includes("session expired") || msg.includes("session has expired")) {
-          errorText = "Your session expired. Refreshing the page...";
-          setTimeout(() => window.location.reload(), 1500);
-        } else if (msg.includes("verification")) {
-          errorText = "Security check failed. Please wait a moment and try again.";
-        } else if (msg.includes("too long") || msg.includes("shorten")) {
-          errorText = "Your message is too long! Try breaking it into shorter parts.";
-        } else if (msg.includes("busy") || msg.includes("servers")) {
-          errorText = "We're a bit busy right now! Try again in a moment.";
-        } else if (msg.includes("unexpected") || msg.includes("something went wrong")) {
-          errorText = "Oops! Something unexpected happened. Try refreshing the page.";
-        } else if (error.message.length < 300) {
-          errorText = error.message;
-        }
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        { type: "ai", text: errorText },
-      ]);
-    }
-  };
-
-
-
-  const handleKeyPress = (e) => {
-    if (e.key === "Enter") fetchResponse();
-  };
-
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      if (chatEndRef.current) {
-        chatEndRef.current.scrollIntoView({ behavior: "auto", block: "end" });
-      }
-    });
-  }, [messages]);
-
-  const footerLinks = [
-    {
-      icon: <FaLinkedin className="h-6 w-6" />,
-      href: "https://www.linkedin.com/in/ankitnayak-dev/",
-    },
-    {
-      icon: <FaTwitter className="h-6 w-6" />,
-      href: "https://x.com/AnkitNayak_dev",
-    },
-    {
-      icon: <FaGithub className="h-6 w-6" />,
-      href: "https://github.com/AnkitNayak-dev",
-    },
-  ];
-
-  const currentFontSize = FONT_SIZES[fontSize] || "15px";
-
-  // Gate only in production so local runs work without Turnstile.
-  const needsVerification = process.env.NODE_ENV === "production" && !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-  const isVerified = !needsVerification || !!turnstileToken || isSessionVerified.current;
-
+function SectionLabel({ children }) {
   return (
-    <div className="flex flex-col h-[100dvh] text-white bg-[#0a0a0a] overflow-hidden">
+    <div className="font-mono text-[11px] tracking-[0.35em] text-[#d97757] uppercase">
+      {children}
+    </div>
+  );
+}
 
-      {/* ─── Gear Icon (always visible) ─── */}
-      <button
-        onClick={() => setShowSettings(true)}
-        className="fixed top-4 right-4 z-50 w-10 h-10 flex items-center justify-center rounded-full bg-[#141420] border border-[#2a2a3e] hover:border-[#4a4a6e] hover:bg-[#1e1e30] transition-all duration-200 text-gray-400 hover:text-white"
-        title="Settings"
-      >
-        <IoSettingsSharp size={18} />
-      </button>
+function FaqItem({ q, a }) {
+  return (
+    <details className="group border-b border-[#262626] py-5">
+      <summary className="flex items-center justify-between gap-4 list-none">
+        <span className="text-[15px] font-medium text-[#e8e8e4]">{q}</span>
+        <span className="faq-chevron flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#333] text-[#a3a3a0] group-open:border-[#d97757] group-open:text-[#d97757]">
+          <Plus size={13} />
+        </span>
+      </summary>
+      <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-[#a3a3a0]">{a}</p>
+    </details>
+  );
+}
 
-      {/* ─── Settings Modal ─── */}
-      <AnimatePresence>
-        {showSettings && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 z-50 bg-black/60"
-              onClick={() => setShowSettings(false)}
-            />
-
-            {/* Modal wrapper - flex center */}
-            <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                transition={{ duration: 0.3, type: "spring", bounce: 0.25 }}
-                className="w-full max-w-md bg-[#111118]/90 backdrop-blur-xl border border-[#2a2a3e]/50 rounded-3xl shadow-2xl overflow-hidden pointer-events-auto shadow-black/50"
+export default function LandingPage() {
+  return (
+    <div className="min-h-screen bg-[#101010] text-[#e8e8e4]">
+      {/* ── Nav ── */}
+      <header className="sticky top-0 z-40 border-b border-[#262626] bg-[#101010]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-8 px-4 md:px-6">
+          <Link href="/" className="flex items-center gap-2" aria-label="Uncensored AI home">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#d97757] text-[#101010]">
+              <Feather size={14} strokeWidth={2.5} />
+            </span>
+            <span className="font-serif-display text-[17px] font-medium tracking-tight">
+              Uncensored AI
+            </span>
+          </Link>
+          <nav className="hidden items-center gap-6 md:flex">
+            {NAV_LINKS.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className="text-[13px] text-[#a3a3a0] transition-colors hover:text-[#e8e8e4]"
               >
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-5 border-b border-[#2a2a3e]/50 bg-gradient-to-b from-white/[0.05] to-transparent">
-                  <h2 className="text-lg font-semibold text-white">Settings</h2>
-                  <button
-                    onClick={() => setShowSettings(false)}
-                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-[#2a2a3e] transition-colors text-gray-400 hover:text-white"
-                  >
-                    <IoClose size={20} />
-                  </button>
-                </div>
-
-                {/* Settings Body */}
-                <div className="px-6 py-5 space-y-6">
-
-                  {/* Response Streaming */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[15px] text-white font-medium">Response Streaming</p>
-                       <p className="text-[13px] text-gray-500 mt-0.5">Show response token-by-token as it streams</p>
-                    </div>
-                    <button
-                      onClick={() => setStreaming(!streaming)}
-                      className={`relative w-11 h-6 rounded-full transition-colors duration-200 ${streaming ? "bg-purple-600" : "bg-[#2a2a3e]"
-                        }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-200 ${streaming ? "translate-x-5" : "translate-x-0"
-                          }`}
-                      />
-                    </button>
-                  </div>
-
-                  {/* Animations */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[15px] text-white font-medium">Animations</p>
-                      <p className="text-[13px] text-gray-500 mt-0.5">Grid scan background & page transitions</p>
-                    </div>
-                    <button
-                      onClick={() => setAnimationsEnabled(!animationsEnabled)}
-                      className={`relative w-11 h-6 rounded-full transition-colors duration-200 ${animationsEnabled ? "bg-purple-600" : "bg-[#2a2a3e]"
-                        }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-200 ${animationsEnabled ? "translate-x-5" : "translate-x-0"
-                          }`}
-                      />
-                    </button>
-                  </div>
-
-                  {/* Divider */}
-                  <div className="border-t border-[#2a2a3e]" />
-
-                  {/* Font Size */}
-                  <div>
-                    <p className="text-[15px] text-white font-medium mb-3">Font Size</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {Object.keys(FONT_SIZES).map((size) => (
-                        <button
-                          key={size}
-                          onClick={() => setFontSize(size)}
-                          className={`py-2.5 rounded-xl text-sm font-medium transition-all ${fontSize === size
-                            ? "bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-lg shadow-indigo-500/20"
-                            : "bg-[#1a1a2e] text-gray-400 hover:bg-[#2a2a3e] hover:text-white"
-                            }`}
-                        >
-                          {size}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="px-6 py-4 border-t border-[#2a2a3e]">
-                  <p className="text-[12px] text-gray-600 text-center">Settings are saved automatically</p>
-                </div>
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* ─── Home Page ─── */}
-      {!hasInteracted && (
-          <HeroHighlight className="relative z-10">
-            <div className="flex-1 flex flex-col items-center justify-center text-center px-4 transition-all duration-500 relative z-20 font-mono">
-              <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: [20, -5, 0] }}
-                transition={{ duration: 0.5, ease: [0.4, 0.0, 0.2, 1] }}
-                className="relative mb-8 z-10 text-5xl md:text-7xl bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-600 text-center font-sans font-bold py-2"
-              >
-                Ask anything. We don't judge.
-              </motion.h1>
-
-              <motion.p
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: [20, -5, 0] }}
-                transition={{ duration: 1, ease: [0.4, 0.0, 0.2, 1] }}
-                className="text-lg text-gray-400"
-              >
-                No Login. No Signup. 100% Free. No Logs. Completely Anonymous.<br />
-                Powered by the{" "}
-                <Highlight className="text-white text-xl font-bold font-serif">Private, uncensored AI GPT-OSS 120B</Highlight> API.
-              </motion.p>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: [20, -5, 0] }}
-                transition={{ duration: 1.5, ease: [0.4, 0.0, 0.2, 1] }}
-                className="flex items-center gap-3 w-full max-w-xl mt-6"
-              >
-                <HoverBorderGradient
-                  containerClassName="rounded-full flex-1 !w-full"
-                  as="div"
-                  duration={1}
-                  className={`flex items-center w-full !px-0 !py-0 ${!isVerified ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  <input
-                    type="text"
-                    placeholder={isVerified ? "Message GPT-OSS..." : "Complete verification below to start chatting..."}
-                    value={userInput}
-                    disabled={!isVerified}
-                    onChange={(e) => setUserInput(e.target.value)}
-                    onKeyDown={handleKeyPress}
-                    onFocus={(e) => {
-                      setTimeout(() => {
-                        e.target.scrollIntoView({ behavior: "smooth", block: "center" });
-                      }, 300);
-                    }}
-                    className={`w-full px-5 py-4 bg-transparent text-white text-left placeholder-gray-500 focus:outline-none text-[15px] ${!isVerified ? 'cursor-not-allowed' : ''}`}
-                  />
-                </HoverBorderGradient>
-                <HoverBorderGradient
-                  containerClassName="rounded-full"
-                  as="button"
-                  duration={1}
-                  onClick={isVerified ? fetchResponse : undefined}
-                  className={`flex items-center justify-center !px-4 !py-3.5 ${!isVerified ? 'opacity-40 cursor-not-allowed' : ''}`}
-                >
-                  <IoIosSend size={24} className="text-white" />
-                </HoverBorderGradient>
-              </motion.div>
-
-              {/* Single stable Turnstile mount for the whole tab */}
-              {needsVerification && !isSessionVerified.current && (
-                <div className="mt-3 flex justify-center">
-                  <Turnstile
-                    ref={turnstileRef}
-                    siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    options={{ theme: 'dark' }}
-                  />
-                </div>
-              )}
-
-              <motion.nav
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: [20, -5, 0] }}
-                transition={{ duration: 2, ease: [0.4, 0.0, 0.2, 1] }}
-                className="flex flex-row m-8 items-center gap-8"
-              >
-                {footerLinks.map((link, index) => (
-                  <a
-                    href={link.href}
-                    key={index}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 transform hover:scale-150 transition-transform duration-300 ease-in-out"
-                  >
-                    <span>{link.icon}</span>
-                  </a>
-                ))}
-              </motion.nav>
-            </div>
-          </HeroHighlight>
-      )}
-
-      {/* ─── GridScan Background ─── */}
-      {hasInteracted && animationsEnabled && (
-        <div className="fixed inset-0 z-0 opacity-50">
-          <GridScan
-            isScanning={scanPhase !== "idle"}
-            scanPhase={scanPhase}
-            sensitivity={0.55}
-            lineThickness={1}
-            linesColor="#1a1a2e"
-            gridScale={0.1}
-            scanColor="#a855f7"
-            scanOpacity={0.5}
-            enablePost={true}
-            bloomIntensity={0.6}
-            chromaticAberration={0.002}
-            noiseIntensity={0.01}
-            scanGlow={0.5}
-            scanSoftness={2}
-            scanDuration={1.5}
-            scanDelay={0.5}
-          />
-        </div>
-      )}
-
-      {/* ─── Chat Messages ─── */}
-      {hasInteracted && (
-        <div className="flex-1 overflow-y-auto px-4 py-6 flex justify-center relative font-sans z-10 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          <div className="w-full max-w-3xl space-y-6 pt-4 pb-28">
-            {messages.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`flex w-full ${msg.type === "user" ? "justify-end" : "justify-start"
-                  }`}
-              >
-                <div
-                  style={{ fontSize: currentFontSize }}
-                  className={`leading-relaxed break-words shadow-sm ${msg.type === "user"
-                    ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] md:max-w-[75%] shadow-lg shadow-indigo-500/10"
-                    : "text-gray-200 flex-1 min-w-0 md:pr-12"
-                    }`}
-                >
-                  {msg.type === "user" ? (
-                    <span className="whitespace-pre-wrap">{msg.text}</span>
-                  ) : (
-                    <MarkdownRenderer content={msg.text} />
-                  )}
-                </div>
-              </div>
+                {l.label}
+              </Link>
             ))}
-
-            {/* Loading indicator */}
-            {isResponding && messages[messages.length - 1]?.type === "user" && (
-              <div className="flex w-full justify-start">
-                <div className="flex items-center gap-1.5 py-3">
-                  <span className="w-2 h-2 bg-gray-500 rounded-full animate-bounce [animation-delay:0ms]"></span>
-                  <span className="w-2 h-2 bg-gray-500 rounded-full animate-bounce [animation-delay:150ms]"></span>
-                  <span className="w-2 h-2 bg-gray-500 rounded-full animate-bounce [animation-delay:300ms]"></span>
-                </div>
-              </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </div>
-        </div>
-      )}
-
-      {/* ─── Input Bar ─── */}
-      {hasInteracted && (
-        <div className="w-full bg-gradient-to-t from-black via-[#0a0a0a]/95 to-transparent pt-8 pb-4 px-4 flex-shrink-0 z-20 font-sans">
-          <div className="max-w-3xl mx-auto flex items-center gap-3">
-            <div className="flex-1 flex items-center bg-[#141420]/80 backdrop-blur-md border border-[#2a2a3e]/80 rounded-2xl overflow-hidden focus-within:border-[#5a5a8e] focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all shadow-lg shadow-black/20">
-              <input
-                type="text"
-                placeholder="Message GPT-OSS..."
-                value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                onKeyDown={handleKeyPress}
-                onFocus={(e) => {
-                  setTimeout(() => {
-                    e.target.scrollIntoView({ behavior: "smooth", block: "center" });
-                  }, 300);
-                }}
-                className="w-full px-5 py-3.5 bg-transparent text-white text-left placeholder-gray-500 focus:outline-none text-[15px]"
-              />
-              <div className="text-xs text-gray-500 font-medium pr-4 hidden sm:block whitespace-nowrap">
-                Press Enter ↵
-              </div>
-            </div>
-            <button
-              onClick={fetchResponse}
-              disabled={isResponding || !userInput.trim()}
-              className="w-[50px] h-[50px] flex items-center justify-center bg-gradient-to-tr from-indigo-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 disabled:from-[#1a1a2e] disabled:to-[#1a1a2e] disabled:text-gray-600 rounded-full text-white transition-all shadow-lg shadow-indigo-500/20 disabled:shadow-none transform hover:scale-105 active:scale-95 disabled:scale-100"
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <a
+              href="https://github.com/AnkitNayak-dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub"
+              className="text-[#a3a3a0] transition-colors hover:text-[#e8e8e4]"
             >
-              <IoIosSend size={20} />
-            </button>
+              <FaGithub size={17} />
+            </a>
+            <Link
+              href="/chat"
+              className="rounded-full bg-[#d97757] px-4 py-1.5 text-[13px] font-medium text-[#101010] transition-colors hover:bg-[#e08a6c]"
+            >
+              Launch chat
+            </Link>
           </div>
-
-          {needsVerification && !isSessionVerified.current && (
-            <div className="max-w-3xl mx-auto flex justify-center mt-1.5">
-              <span className="flex items-center gap-1.5 text-[11px] text-gray-600">
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zm3.5 6.5l-4 4a.75.75 0 01-1.06 0l-2-2a.75.75 0 111.06-1.06L7 8.94l3.47-3.47a.75.75 0 111.06 1.06z" fill="#f38020" /></svg>
-                Protected by Cloudflare
-              </span>
-            </div>
-          )}
         </div>
-      )}
+      </header>
+
+      {/* ── Hero ── */}
+      <section className="mx-auto max-w-5xl px-4 pb-16 pt-20 text-center md:px-6 md:pt-28">
+        <div className="mx-auto max-w-2xl">
+          <SectionLabel>Uncensored AI</SectionLabel>
+          <h1 className="font-serif-display mt-6 text-4xl font-normal leading-[1.15] tracking-tight text-[#efecea] md:text-6xl">
+            Ask anything.
+            <br />
+            We don&apos;t judge.
+          </h1>
+          <p className="mx-auto mt-6 max-w-xl text-[15px] leading-relaxed text-[#a3a3a0] md:text-base">
+            Your thinking partner for big ambitions — and questionable curiosity.
+            Free, anonymous, and completely unfiltered.
+          </p>
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/chat"
+              className="group flex items-center gap-2 rounded-full bg-[#d97757] px-6 py-2.5 text-[14px] font-medium text-[#101010] transition-colors hover:bg-[#e08a6c]"
+            >
+              Start chatting
+              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            <a
+              href="#modes"
+              className="rounded-full border border-[#3a3a3a] px-6 py-2.5 text-[14px] font-medium text-[#e8e8e4] transition-colors hover:border-[#555] hover:bg-[#1a1a1a]"
+            >
+              See what it can do
+            </a>
+          </div>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[11px] text-[#6f6f6c]">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={12} className="text-[#d97757]" /> No login
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={12} className="text-[#d97757]" /> No signup
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={12} className="text-[#d97757]" /> No logs
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Sparkles size={12} className="text-[#d97757]" /> GPT-OSS 120B
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Modes ── */}
+      <section id="modes" className="mx-auto max-w-5xl scroll-mt-20 px-4 py-14 md:px-6">
+        <div className="text-center">
+          <SectionLabel>Explore modes</SectionLabel>
+          <h2 className="mt-4 font-serif-display text-3xl font-normal tracking-tight md:text-4xl">
+            One assistant, three ways to work
+          </h2>
+        </div>
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
+          {MODES.map(({ id, Icon, name, tagline, description, points }) => (
+            <div
+              key={id}
+              className="flex flex-col rounded-2xl border border-[#262626] bg-[#151515] p-6 transition-colors hover:border-[#3a3a3a]"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#333] bg-[#1c1c1c]">
+                <Icon size={18} className="text-[#d97757]" />
+              </div>
+              <h3 className="mt-5 font-serif-display text-xl font-medium">{name}</h3>
+              <p className="mt-1 text-[13px] font-medium text-[#e8e8e4]">{tagline}</p>
+              <p className="mt-3 text-[13px] leading-relaxed text-[#a3a3a0]">{description}</p>
+              <ul className="mt-4 space-y-1.5">
+                {points.map((p) => (
+                  <li key={p} className="flex items-start gap-2 text-[12.5px] text-[#a3a3a0]">
+                    <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#d97757]" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto pt-6">
+                <Link
+                  href="/chat"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#d97757] transition-colors hover:text-[#e08a6c]"
+                >
+                  Try {name} <ArrowRight size={13} />
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── FAQ ── */}
+      <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 py-14 md:px-6">
+        <div className="text-center">
+          <SectionLabel>Frequently asked questions</SectionLabel>
+          <h2 className="mt-4 font-serif-display text-3xl font-normal tracking-tight md:text-4xl">
+            Good to know
+          </h2>
+        </div>
+        <div className="mt-8 border-t border-[#262626]">
+          {FAQS.map((f) => (
+            <FaqItem key={f.q} {...f} />
+          ))}
+        </div>
+      </section>
+
+      {/* ── Footer ── */}
+      <footer className="border-t border-[#262626]">
+        <div className="mx-auto max-w-5xl px-4 py-12 md:px-6">
+          <div className="grid gap-10 md:grid-cols-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#d97757] text-[#101010]">
+                  <Feather size={12} strokeWidth={2.5} />
+                </span>
+                <span className="font-serif-display text-[15px] font-medium">Uncensored AI</span>
+              </div>
+              <p className="mt-3 text-[12.5px] leading-relaxed text-[#6f6f6c]">
+                Free, uncensored AI with no login, no signup, and no logs.
+                Powered by GPT-OSS 120B.
+              </p>
+            </div>
+            <FooterCol
+              title="Product"
+              links={[
+                { label: "Chat", href: "/chat" },
+                { label: "Web search", href: "/chat" },
+                { label: "Browse agent", href: "/chat" },
+                { label: "Coding agent", href: "/chat" },
+              ]}
+            />
+            <FooterCol
+              title="Resources"
+              links={[
+                { label: "FAQ", href: "#faq" },
+                { label: "Modes", href: "#modes" },
+                { label: "GitHub", href: "https://github.com/AnkitNayak-dev", external: true },
+              ]}
+            />
+            <FooterCol
+              title="Connect"
+              links={[
+                { label: "X (Twitter)", href: "https://x.com/AnkitNayak_dev", external: true },
+                { label: "LinkedIn", href: "https://www.linkedin.com/in/ankitnayak-dev/", external: true },
+                { label: "GitHub", href: "https://github.com/AnkitNayak-dev", external: true },
+              ]}
+            />
+          </div>
+          <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#262626] pt-6 sm:flex-row">
+            <p className="text-[11.5px] text-[#6f6f6c]">
+              © 2026 Uncensored AI. Powered by GPT-OSS 120B.
+            </p>
+            <div className="flex items-center gap-4 text-[#6f6f6c]">
+              <a
+                href="https://github.com/AnkitNayak-dev"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub"
+                className="transition-colors hover:text-[#e8e8e4]"
+              >
+                <FaGithub size={15} />
+              </a>
+              <a
+                href="https://x.com/AnkitNayak_dev"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="X (Twitter)"
+                className="transition-colors hover:text-[#e8e8e4]"
+              >
+                <FaTwitter size={15} />
+              </a>
+              <a
+                href="https://www.linkedin.com/in/ankitnayak-dev/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="LinkedIn"
+                className="transition-colors hover:text-[#e8e8e4]"
+              >
+                <FaLinkedin size={15} />
+              </a>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function FooterCol({ title, links }) {
+  return (
+    <div>
+      <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-[#6f6f6c]">
+        {title}
+      </h3>
+      <ul className="mt-3 space-y-2">
+        {links.map((l) => (
+          <li key={l.label}>
+            <a
+              href={l.href}
+              {...(l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              className="text-[13px] text-[#a3a3a0] transition-colors hover:text-[#e8e8e4]"
+            >
+              {l.label}
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

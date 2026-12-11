@@ -1,0 +1,10 @@
+.git
+.yarn
+node_modules
+**/node_modules
+app/lib
+zeu-ai/lib
+electron-react-vite
+*.log
+.env
+.env.*

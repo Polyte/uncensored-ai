@@ -1,18 +1,24 @@
 {
   "name": "zeu-cli",
   "version": "1.0.0",
-  "description": "CLI agent tool for Uncensored-ai — chat and code generation with conversation memory",
+  "description": "Groq-powered terminal coding agent with file editing and confirmed shell commands",
   "bin": {
     "zeu-cli": "agent.mjs"
   },
   "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check agent.mjs && node --check core.mjs && node --check web.mjs && node --check tools.mjs && node --check mcp.mjs && node --check skills.mjs"
+  },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "multion": "^1.3.12",
     "openai": "^6.45.0"
   },
   "engines": {
     "node": ">=18.0.0"
   },
-  "keywords": ["cli", "ai", "groq", "agent", "chat", "code"],
+  "keywords": ["cli", "ai", "groq", "agent", "chat", "code", "tui"],
   "author": "Uncensored-ai",
   "license": "MIT"
 }

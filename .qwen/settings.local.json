@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(apt-cache madison:*)",
+      "Bash(ls -la /etc/apt/sources.list.d/ 2>/dev/null; ls /etc/apt/preferences.d/ 2>/dev/null; cat /etc/apt/sources.list 2>/dev/null)",
+      "Read(//etc/apt/sources.list.d/**)",
+      "Bash(apt-cache madison fonts-wine libwine; apt-cache show wine=10.0~repack-6+optimized1-amd64v3 | grep -E '^\\(Package|Version|Depends|Architecture\\):')"
+    ]
+  }
+}

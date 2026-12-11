@@ -1,0 +1,35 @@
+{
+  "private": true,
+  "name": "zeu-ide-workspace",
+  "version": "0.1.0",
+  "description": "Zeu IDE — an uncensored AI-powered desktop IDE for Linux",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24",
+    "yarn": ">=1.7.0 <2"
+  },
+  "workspaces": [
+    "zeu-ai",
+    "app"
+  ],
+  "scripts": {
+    "build": "yarn build:extension && yarn build:app",
+    "build:extension": "yarn --cwd zeu-ai build",
+    "build:app": "yarn --cwd app build",
+    "build:prod": "yarn build:extension && yarn --cwd app build:prod",
+    "test:extension": "yarn --cwd zeu-ai test",
+    "start": "yarn --cwd app start",
+    "start:browser": "yarn --cwd app start:browser",
+    "package": "yarn build:extension && yarn --cwd app package",
+    "package:deb": "yarn build:extension && yarn --cwd app package:deb",
+    "package:appimage": "yarn build:extension && yarn --cwd app package:appimage",
+    "clean": "yarn --cwd app clean && yarn --cwd zeu-ai clean",
+    "watch": "yarn --cwd zeu-ai watch"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.77.0"
+  },
+  "dependencies": {
+    "@theia/plugin-ext-vscode": "^1.77.0"
+  }
+}

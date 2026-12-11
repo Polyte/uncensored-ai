@@ -1,0 +1,22 @@
+/* Terminal CSS theme for xterm.js */
+
+/* Default theme colors */
+:root {
+  --background: #2b2b2b;
+  --foreground: #d4d4d4;
+  --cursor: #b0b0b0;
+  --selection: #49483e;
+}
+
+/* xterm.js theme classes */
+.xterm-light {
+  --background: #fafafa;
+  --foreground: #383838;
+  --cursor: #b8b8b8;
+}
+
+.xterm-dark {
+  --background: #2b2b2b;
+  --foreground: #d4d4d4;
+  --cursor: #b0b0b0;
+}
